@@ -1,4 +1,4 @@
-use crate::chat::{ChatCompletion, ChatCompletionChunk, FinishReason};
+use crate::chat::{ChatCompletion, ChatCompletionChunk, FinishReason, Usage};
 use serde_json::{Value, json};
 
 fn completion(message: Value, finish_reason: &str) -> ChatCompletion {
@@ -129,4 +129,22 @@ fn parses_chunks() {
         serde_json::from_value(json!({"choices": [], "usage": {"prompt_tokens": 1}})).unwrap();
     assert_eq!(chunk.text(), "");
     assert_eq!(chunk.usage.unwrap().prompt_tokens, 1);
+}
+
+#[test]
+fn usage_tells_the_cost_when_the_server_does() {
+    let usage: Usage = serde_json::from_value(json!({"total_tokens": 3, "cost": 0.00042})).unwrap();
+    assert_eq!(usage.cost(), Some(0.00042));
+    let usage: Usage = serde_json::from_value(json!({"total_tokens": 3})).unwrap();
+    assert_eq!(usage.cost(), None);
+}
+
+#[test]
+fn an_embedding_response_tells_its_cost_when_the_server_does() {
+    let response: crate::embeddings::EmbeddingResponse =
+        serde_json::from_value(json!({"data": [], "usage": {"cost": 0.5}})).unwrap();
+    assert_eq!(response.cost(), Some(0.5));
+    let response: crate::embeddings::EmbeddingResponse =
+        serde_json::from_value(json!({"data": []})).unwrap();
+    assert_eq!(response.cost(), None);
 }

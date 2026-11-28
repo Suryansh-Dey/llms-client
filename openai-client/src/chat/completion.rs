@@ -35,6 +35,13 @@ pub struct Usage {
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
+impl Usage {
+    /// What the request cost, if the server says: OpenRouter's `cost`, in its credits (US
+    /// dollars).
+    pub fn cost(&self) -> Option<f64> {
+        self.extra.get("cost").and_then(Value::as_f64)
+    }
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Choice {

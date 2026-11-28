@@ -67,6 +67,11 @@ impl EmbeddingResponse {
     pub fn embedding(&self) -> &[f32] {
         self.data.first().map_or(&[], |data| &data.embedding)
     }
+    /// What the request cost, if the server says: OpenRouter's `usage.cost`, in its credits (US
+    /// dollars).
+    pub fn cost(&self) -> Option<f64> {
+        self.usage.as_ref()?.get("cost")?.as_f64()
+    }
     /// Embeddings in the order of inputs.
     pub fn into_embeddings(self) -> Vec<Vec<f32>> {
         self.data.into_iter().map(|data| data.embedding).collect()
