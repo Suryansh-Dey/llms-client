@@ -423,6 +423,19 @@ fn forget_last_turn() {
     assert_eq!(session.forget_last_turn().len(), 1);
     assert_eq!(roles(&session), ["user", "assistant"]);
 
+    // User messages right after tool results carry what they gave, e.g. images, in their turn
+    session.ask("Chart the weather");
+    session.reply(vec![ToolCall::new("call_chart", "run", json!({}))]);
+    session
+        .add_tool_result("call_chart", "Made chart.png")
+        .unwrap();
+    session.ask("Images from the tool").ask("Another one");
+    session.reply("Here it is");
+    let removed = session.forget_last_turn();
+    assert_eq!(removed.len(), 6);
+    assert_eq!(removed[0].text(), "Chart the weather");
+    assert_eq!(roles(&session), ["user", "assistant"]);
+
     // With no prompt left, the whole history is the last turn
     let mut session = Session::default();
     session.ask("Hi").reply("Hello");
