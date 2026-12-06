@@ -180,15 +180,21 @@ fn is_invalid_start(message: &Message) -> bool {
     }
 }
 /// Position of the last prompt: the first of the user messages last in a row. 0 if there is none.
+///
+/// User messages right after a tool result aren't a prompt but part of its turn: they carry what
+/// the tools gave that a tool message can't, e.g. images.
 fn last_turn_start(history: &VecDeque<Message>) -> usize {
-    let is_prompt = |message: &Message| matches!(message, Message::User(_));
-    match history.iter().rposition(is_prompt) {
-        Some(last_prompt) => history
-            .range(..last_prompt)
-            .rposition(|message| !is_prompt(message))
-            .map_or(0, |reply| reply + 1),
-        None => 0,
+    let mut start = 0;
+    let mut previous: Option<&Message> = None;
+    for (position, message) in history.iter().enumerate() {
+        if matches!(message, Message::User(_))
+            && matches!(previous, None | Some(Message::Assistant(_)))
+        {
+            start = position;
+        }
+        previous = Some(message);
     }
+    start
 }
 fn forget_oldest(history: &mut VecDeque<Message>) -> Option<Message> {
     let count = 1 + history
@@ -349,8 +355,9 @@ impl<H> Session<H> {
         Some(message)
     }
     /// Removes the last turn: the last prompt (consecutive user messages) and everything after
-    /// it, e.g. the reply, or tool calls and their results. Removes the whole history if no
-    /// prompt is left in it.
+    /// it, e.g. the reply, or tool calls and their results, and user messages right after those
+    /// results, which carry what a tool message can't, e.g. images. Removes the whole history if
+    /// no prompt is left in it.
     ///
     /// Returns the removed messages, oldest first.
     pub fn forget_last_turn(&mut self) -> Vec<Message> {

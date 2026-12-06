@@ -1,7 +1,9 @@
 //! Tests against a local HTTP server, checking what is sent and how replies are handled.
 //! Parsing of streamed events is tested in `stream.rs`.
 use crate::Error;
-use crate::chat::message::{AudioFormat, File, ImageUrl, InputAudio, Message};
+use crate::chat::message::{
+    AudioFormat, ContentPart, File, ImageUrl, InputAudio, Message, ToolCall,
+};
 use crate::chat::session::{Compactor, OverflowHandler, Session};
 use crate::chat::{AI, ChatCompletion, ResponseFormat, Tool};
 use crate::embeddings::Embedder;
@@ -249,6 +251,35 @@ async fn compactor_keeps_tool_calls_of_last_turn() {
         [format!("{SUMMARY_1}\n\nQ2"), String::new()]
     );
     session.add_tool_result("call_1", "Found").unwrap();
+}
+
+#[tokio::test]
+async fn compactor_keeps_what_tools_sent_as_user_messages_in_their_turn() {
+    let (base_url, requests) = serve_all(vec![reply("A2", 200), reply("Summary 1", 120)]).await;
+    let ai = compacting_ai(base_url);
+    let mut session = Session::new(Compactor::new(100));
+    session.ask("Q1").reply("A1").ask("Q2");
+    session.reply(vec![ToolCall::new("call_1", "search", json!({}))]);
+    session.add_tool_result("call_1", "Made chart.png").unwrap();
+    session.ask(vec![
+        ContentPart::from("Images from the tool"),
+        ImageUrl::new("data:image/jpeg;base64,AAAA").into(),
+    ]);
+    ai.ask(&mut session).await.unwrap();
+    // Only what came before the prompt is summarized: the images stay in its turn
+    assert_eq!(
+        texts(&session),
+        [
+            format!("{SUMMARY_1}\n\nQ2"),
+            String::new(),
+            "Made chart.png".into(),
+            "Images from the tool".into(),
+            "A2".into()
+        ]
+    );
+    let requests = requests.await.unwrap();
+    let summarized = requests[1].body["messages"].as_array().unwrap().len();
+    assert_eq!(summarized, 4, "system, Q1, A1 and the summary prompt");
 }
 
 #[tokio::test]
